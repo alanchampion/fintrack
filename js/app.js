@@ -456,3 +456,9 @@ document.getElementById("file-import").addEventListener("change", e => {
 });
 
 render();
+
+// Register the service worker for offline use and home-screen
+// install. From file:// it cannot work; ignore that case.
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
