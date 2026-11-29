@@ -266,6 +266,13 @@ function paint() {
   const capture = makeEl("rect",
     { x: PL, y: PT, width: plotW, height: plotH, fill: "transparent" });
   capture.style.cursor = "crosshair";
+  // Touchscreens: make the chart a pure hover surface. Without this,
+  // a finger drag both moves the tooltip and scrolls the page, and
+  // the scroll wins and cancels the pointer stream. touch-action:
+  // none stops the browser from turning drags into page scrolls, so
+  // the drag stays a tooltip drag. Vertical scrolling still works
+  // from the rest of the page.
+  capture.style.touchAction = "none";
   svg.appendChild(guide);
   svg.appendChild(dot);
   svg.appendChild(capture);
