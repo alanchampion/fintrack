@@ -6,9 +6,22 @@ import { drawChart } from "./chart.js";
 import { createToaster } from "./toast.js";
 import { sortRecurring, sortOnetime } from "./sorting.js";
 import { parseDate, toISO, today, addDays, addMonthsClamped, formatCents, esc } from "./utils.js";
+import { initTabs } from "./tabs.js";
 
 // Toast notices (non-blocking replacements for alert()).
 const toaster = createToaster();
+
+// Tabs: Overview / Entries / Settings. Every pane stays in the DOM,
+// so lists, the edit tray, and form state survive tab switches.
+const tabs = initTabs();
+
+// After an entry is added, show the Overview pane: the chart is the
+// clearest confirmation that the new entry took effect. A toast says
+// what happened; the tab switch shows the result.
+function activateTab(name) {
+  const btn = document.querySelector(".tab[data-tab='" + name + "']");
+  if (btn) btn.click();
+}
 
 let doc = loadDoc();
 let projectionEnd = defaultEnd();
@@ -100,6 +113,15 @@ function render() {
   document.getElementById("bal-min").textContent =
     isFinite(stats.min.cents) ? formatCents(stats.min.cents) : "-";
 
+  // Settings: show the stored starting balance in the input, so the
+  // user sees the current value and not an empty box. Skip the update
+  // while the field has focus, or the value the user types would be
+  // replaced as they type.
+  const startInput = document.getElementById("s-amount");
+  if (document.activeElement !== startInput) {
+    startInput.value = (doc.startingBalance / 100).toFixed(2);
+  }
+
   renderEntries();
   renderDue(events);
   drawChart(timeline, events);
@@ -118,6 +140,7 @@ document.getElementById("form-recur").addEventListener("submit", e => {
     startDate: document.getElementById("r-start").value
   });
   e.target.reset();
+  activateTab("overview");
   render();
 });
 
@@ -131,6 +154,7 @@ document.getElementById("form-onetime").addEventListener("submit", e => {
     date: document.getElementById("o-date").value
   });
   e.target.reset();
+  activateTab("overview");
   render();
 });
 

@@ -232,3 +232,22 @@ ul.entries .edit.open { transform: rotate(90deg); color: var(--accent); }
    the row edge so the chevron's auto margins center it in the space
    left between the amount and the cross. */
 
+
+/* Tab navigation: pill row under the header. Exactly one pane is
+   visible; the others are hidden with the [hidden] attribute. */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 20px; }
+.tab {
+  background: transparent; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 999px;
+  padding: 7px 16px; font-size: 0.9rem;
+}
+.tab.active {
+  background: var(--accent); color: #fff;
+  border-color: var(--accent); font-weight: 600;
+}
+
+/* Section panes hold the page content between the tab row and the
+   toast area. h2 spacing starts a pane cleanly; the rule for
+   "section.pane[hidden]" keeps the hidden panes off even if other
+   styles set display on children. */
+section.pane[hidden] { display: none; }

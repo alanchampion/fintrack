@@ -1,0 +1,3 @@
+*.out
+testout.txt
+node_modules/
