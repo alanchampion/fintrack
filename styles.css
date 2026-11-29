@@ -282,3 +282,11 @@ section.pane[hidden] { display: none; }
 @media all and (display-mode: standalone) {
   .sub { display: none; }
 }
+
+/* Whole entry row is clickable to open its editor. */
+ul.entries li[data-kind] { cursor: pointer; }
+
+/* Hidden fields must stay hidden: .field's display:flex overrides the
+   browser default [hidden]{display:none}. Without this rule the edit
+   tray showed the frequency selector for one-time entries too. */
+.field[hidden] { display: none; }

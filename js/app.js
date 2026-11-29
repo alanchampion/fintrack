@@ -47,6 +47,8 @@ function renderEntries() {
   for (const r of sortRecurring(doc.recurring, sortModeRecur,
     rule => nextOccurrence(rule, today()))) {
     const li = document.createElement("li");
+    li.dataset.kind = "recurring";
+    li.dataset.id = r.id;
     // Next charge date replaces the old "from <start date>" display.
     const next = nextOccurrence(r, today());
     const nextTxt = next ? toISO(next) : "no upcoming date";
@@ -63,6 +65,8 @@ function renderEntries() {
   lo.innerHTML = "";
   for (const o of sortOnetime(doc.onetime, sortModeOnetime, today())) {
     const li = document.createElement("li");
+    li.dataset.kind = "onetime";
+    li.dataset.id = o.id;
     li.innerHTML =
       "<span>" + esc(o.label) + " <span class='meta'>(" + o.date + ")</span></span>" +
       "<span><span class='amount " + o.sign + "'>" + (o.sign === "debit" ? "-" : "+") +
@@ -164,17 +168,21 @@ document.getElementById("form-start").addEventListener("submit", e => {
   render();
 });
 
-// Row clicks: the chevron opens/closes the inline editor.
+// Row clicks: the whole row opens/closes the inline editor, not only
+// the chevron. The chevron stays as a visual hint of what happens.
+// Clicks inside the open tray itself (fields, Save, Delete, close)
+// must not toggle the editor, so the tray is excluded.
 document.body.addEventListener("click", e => {
-  const editBtn = e.target.classList.contains("edit") ? e.target : null;
-  if (!editBtn) return;
-  // Clicking the chevron on the row that is already open closes the
-  // editor and discards any unsaved changes.
-  if (trayState.open && trayState.kind === editBtn.dataset.kind &&
-      trayState.id === editBtn.dataset.id) {
+  if (e.target.closest("#edit-tray")) return;
+  const row = e.target.closest("li[data-kind]");
+  if (!row) return;
+  // Clicking the row that is already open closes the editor and
+  // discards any unsaved changes.
+  if (trayState.open && trayState.kind === row.dataset.kind &&
+      trayState.id === row.dataset.id) {
     closeEditTray();
   } else {
-    openEditTray(editBtn.dataset.kind, editBtn.dataset.id);
+    openEditTray(row.dataset.kind, row.dataset.id);
   }
 });
 

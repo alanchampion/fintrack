@@ -54,10 +54,16 @@ test("CSS hides the tray when hidden is set", () => {
     "styles.css must force display:none on .tray[hidden]");
 });
 
-test("clicking the chevron on the open row closes the editor instead of reopening", () => {
+test("clicking the open row again closes the editor instead of reopening", () => {
+  // The whole row is clickable, not only the chevron. The same-row
+  // toggle branch must keep working through the row delegation.
   assert.ok(app.includes(
-    "trayState.open && trayState.kind === editBtn.dataset.kind"),
+    "trayState.open && trayState.kind === row.dataset.kind"),
     "toggle-on-same-row branch missing");
+  assert.ok(app.includes('closest("li[data-kind]")'),
+    "row-level click delegation missing");
+  assert.ok(app.includes('closest("#edit-tray")'),
+    "tray clicks must not toggle the editor");
 });
 
 test("rows carry a rotating chevron, not an Edit label", () => {
