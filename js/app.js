@@ -1,7 +1,7 @@
 "use strict";
 
 import { loadDoc, saveDoc } from "./storage.js";
-import { defaultEnd, maxEnd, buildEvents, buildTimeline, computeStats, STEP, nextOccurrence } from "./projection.js";
+import { defaultEnd, maxEnd, buildEvents, buildTimeline, timelineFrom, computeStats, STEP, nextOccurrence } from "./projection.js";
 import { drawChart } from "./chart.js";
 import { createToaster } from "./toast.js";
 import { sortRecurring, sortOnetime } from "./sorting.js";
@@ -104,10 +104,16 @@ function render() {
   saveDoc(doc);
   const end = projectionEnd;
   const events = buildEvents(doc, end);
-  const timeline = buildTimeline(doc, events);
-  const stats = computeStats(timeline);
+  const fullTimeline = buildTimeline(doc, events);
+  // Draw from today, not from the balance date. Points before today
+  // only serve to apply past entries; they must not stretch the chart.
+  const timeline = timelineFrom(fullTimeline, today());
 
+  // Expected balance today: with a past balance date, all entries up
+  // to now are already applied in the clipped timeline's first point.
   document.getElementById("bal-now").textContent = formatCents(timeline[0].cents);
+
+  const stats = computeStats(timeline);
   const rangeTxt = " (to " + projectionEnd.toLocaleDateString(undefined,
     { month: "short", day: "numeric", year: "numeric" }) + ")";
   document.getElementById("lbl-max").textContent = "Highest" + rangeTxt;
@@ -117,13 +123,17 @@ function render() {
   document.getElementById("bal-min").textContent =
     isFinite(stats.min.cents) ? formatCents(stats.min.cents) : "-";
 
-  // Settings: show the stored starting balance in the input, so the
-  // user sees the current value and not an empty box. Skip the update
-  // while the field has focus, or the value the user types would be
-  // replaced as they type.
+  // Settings: show the stored starting balance and its date in the
+  // inputs, so the user sees the current values and not empty boxes.
+  // Skip the update while a field has focus, or the value the user
+  // types would be replaced as they type.
   const startInput = document.getElementById("s-amount");
   if (document.activeElement !== startInput) {
     startInput.value = (doc.startingBalance / 100).toFixed(2);
+  }
+  const dateInput = document.getElementById("s-date");
+  if (document.activeElement !== dateInput) {
+    dateInput.value = doc.startingBalanceDate || "";
   }
 
   renderEntries();
@@ -132,6 +142,23 @@ function render() {
 }
 
 // ---------- forms ----------
+
+document.getElementById("form-start").addEventListener("submit", e => {
+  e.preventDefault();
+  const amount = Math.round(parseFloat(document.getElementById("s-amount").value) * 100);
+  const dateStr = document.getElementById("s-date").value;
+  if (!isFinite(amount)) {
+    toaster.show("Enter a balance.", "warn");
+    return;
+  }
+  if (!parseDate(dateStr)) {
+    toaster.show("Enter the date the balance was true.", "warn");
+    return;
+  }
+  doc.startingBalance = amount;
+  doc.startingBalanceDate = dateStr;
+  render();
+});
 
 document.getElementById("form-recur").addEventListener("submit", e => {
   e.preventDefault();
@@ -162,11 +189,6 @@ document.getElementById("form-onetime").addEventListener("submit", e => {
   render();
 });
 
-document.getElementById("form-start").addEventListener("submit", e => {
-  e.preventDefault();
-  doc.startingBalance = Math.round(parseFloat(document.getElementById("s-amount").value) * 100);
-  render();
-});
 
 // Row clicks: the whole row opens/closes the inline editor, not only
 // the chevron. The chevron stays as a visual hint of what happens.
@@ -450,6 +472,12 @@ document.getElementById("file-import").addEventListener("change", e => {
       const parsed = JSON.parse(reader.result);
       if (parsed && parsed.version === 1 && Array.isArray(parsed.recurring) &&
           Array.isArray(parsed.onetime)) {
+        // Backups made before the balance had a date carry no
+        // startingBalanceDate. Their balance meant "now", so load it
+        // with today's date, exactly like loadDoc does.
+        if (!parsed.startingBalanceDate) {
+          parsed.startingBalanceDate = toISO(today());
+        }
         doc = parsed;
         render();
       } else {

@@ -2,7 +2,7 @@
 // fully static and runs offline by design; this makes installs work
 // without network and enables "install to home screen".
 
-const CACHE = "fintrack-v1";
+const CACHE = "fintrack-v2";
 const SHELL = [
   ".",
   "index.html",

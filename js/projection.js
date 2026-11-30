@@ -25,11 +25,14 @@ export const STEP = {
   yearly:     { months: 12, label: "Every year" }
 };
 
-// Occurrences of every rule and one-time entry within [today, end],
+// Occurrences of every rule and one-time entry within [start, end],
 // sorted by date. Week-based rules step in fixed days; month-based
-// rules keep the rule's start day (clamped at month ends).
+// rules keep the rule's start day (clamped at month ends). The start
+// of the window is the balance date: entries before it belong to the
+// stored balance already, so listing them would double-count.
 export function buildEvents(doc, end) {
-  const start = today();
+  const start = parseDate(doc.startingBalanceDate) || today();
+  if (end < start) return [];
   const events = [];
   for (const r of doc.recurring || []) {
     const step = STEP[r.frequency] || STEP.monthly;
@@ -37,7 +40,16 @@ export function buildEvents(doc, end) {
     if (!ruleStart || isNaN(ruleStart.getTime())) continue;
     const cents = r.amount * (r.sign === "debit" ? -1 : 1);
     if (step.months) {
-      for (let k = 0; k <= 800; k++) {
+      // Jump straight to the first candidate on or after the window
+      // start instead of stepping month by month from the rule's own
+      // start: the balance date can be years after the rule began.
+      // Occurrence months advance exactly s months per step, so no
+      // valid occurrence is skipped.
+      const monthDiff =
+        (start.getFullYear() - ruleStart.getFullYear()) * 12 +
+        (start.getMonth() - ruleStart.getMonth());
+      let k = Math.max(0, Math.ceil(monthDiff / step.months));
+      for (; k <= 800; k++) {
         const d = addMonthsClamped(ruleStart, k * step.months);
         if (d > end) break;
         if (d >= start) events.push({ date: d, cents, label: r.label });
@@ -93,15 +105,37 @@ export function nextOccurrence(rule, ref) {
   return null;
 }
 
-// Timeline of balance after each event, starting with today's balance.
+// Timeline of balance after each event. The first point is the
+// starting balance at its own recorded date, not at today. Events
+// between the balance date and today still count, so the balance the
+// chart shows for today includes everything applied up to now. Events
+// dated before the balance date are ignored: the balance already
+// covers them.
 export function buildTimeline(doc, events) {
-  const timeline = [{ date: today(), cents: doc.startingBalance }];
+  const anchor = parseDate(doc.startingBalanceDate) || today();
   let bal = doc.startingBalance;
+  const timeline = [{ date: anchor, cents: bal }];
   for (const ev of events) {
+    if (ev.date <= anchor) continue;
     bal += ev.cents;
     timeline.push({ date: ev.date, cents: bal });
   }
   return timeline;
+}
+
+// Chart window: the timeline cut to start at "from" (usually today).
+// The first point carries the balance as of the end of that day; the
+// earlier points are removed. The graph always starts on the current
+// day, whatever date the balance was taken.
+export function timelineFrom(timeline, from) {
+  const t = from.getTime();
+  let bal = timeline[0].cents;
+  const out = [];
+  for (const pt of timeline) {
+    if (pt.date.getTime() <= t) bal = pt.cents;
+    else out.push({ date: pt.date, cents: pt.cents });
+  }
+  return [{ date: new Date(t), cents: bal }].concat(out);
 }
 
 // Global highest and lowest points of the timeline.

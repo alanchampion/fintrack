@@ -9,6 +9,9 @@ has no accounts, and has no dependencies.
 
 ## Features
 
+- **Dated starting balance** - enter your balance with the date it
+  was true. Entries after that date keep the projection current;
+  entries before it do not count twice
 - **Projected balance** - a step chart of your expected balance for
   the next 2 weeks to 5 years, driven by your recurring items
 - **Recurring entries** - weekly to yearly credits and debits, with
@@ -55,6 +58,9 @@ Data is saved in your browser's `localStorage` under the key
 `fintrack.v1`. Use **Settings - Export JSON** for backups and
 **Import JSON** to restore them. Clearing site data deletes your
 entries, so export before you switch browsers or clear storage.
+
+Backups made before balances carried a date load with today as the
+balance date, so they behave exactly as they did before the update.
 
 ## License
 

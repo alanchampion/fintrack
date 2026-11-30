@@ -16,11 +16,13 @@ globalThis.localStorage = {
 
 const { emptyDoc, loadDoc, saveDoc } = await import("../js/storage.js");
 const STORAGE_KEY = "fintrack.v1"; // module-private in storage.js; mirrored here
+const { toISO, today } = await import("../js/utils.js");
 
 function sampleDoc() {
   return {
     version: 1,
     startingBalance: 50000,
+    startingBalanceDate: "2026-01-31",
     recurring: [{
       id: "r1", label: "Rent", sign: "debit", amount: 95000,
       frequency: "monthly", startDate: "2026-01-31"
@@ -43,12 +45,14 @@ test("empty storage yields a fresh empty document", () => {
   assert.deepEqual(d.recurring, []);
   assert.deepEqual(d.onetime, []);
   assert.equal(d.startingBalance, 0);
+  assert.equal(d.startingBalanceDate, toISO(today()));
 });
 
 test("loadDoc returns the stored document intact", () => {
   seed(sampleDoc());
   const d = loadDoc();
   assert.equal(d.startingBalance, 50000);
+  assert.equal(d.startingBalanceDate, "2026-01-31");
   assert.equal(d.recurring[0].sign, "debit");
   assert.equal(d.recurring[0].amount, 95000);
   assert.equal(d.onetime[0].label, "Bonus");
@@ -64,6 +68,15 @@ test("saveDoc persists and loadDoc reads it back", () => {
   assert.equal(loadDoc().recurring.length, 1);
 });
 
+test("a document without a balance date gets today's date", () => {
+  const old = sampleDoc();
+  delete old.startingBalanceDate;
+  seed(old);
+  const d = loadDoc();
+  assert.equal(d.startingBalanceDate, toISO(today()));
+  assert.equal(d.startingBalance, 50000);
+});
+
 test("corrupt JSON falls back to a fresh document instead of crashing", () => {
   store.clear();
   store.set(STORAGE_KEY, "{not json");
@@ -72,8 +85,8 @@ test("corrupt JSON falls back to a fresh document instead of crashing", () => {
   assert.deepEqual(d.recurring, []);
 });
 
-test("emptyDoc matches the v1 schema exactly", () => {
+test("emptyDoc matches the schema exactly", () => {
   const d = emptyDoc();
   assert.deepEqual(Object.keys(d).sort(),
-    ["onetime", "recurring", "startingBalance", "version"]);
+    ["onetime", "recurring", "startingBalance", "startingBalanceDate", "version"]);
 });

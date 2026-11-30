@@ -106,8 +106,11 @@
 <section class="pane" data-pane="settings" hidden>
 
 <h2>Starting balance</h2>
+<p class="meta">Give the balance and the date it was true. Transactions
+after that date keep the projection up to date.</p>
 <form id="form-start">
   <div class="field"><label>Balance (major units)</label><input id="s-amount" type="number" step="0.01" required placeholder="2000.00"></div>
+  <div class="field"><label>Balance as of (date)</label><input id="s-date" type="date" required></div>
   <button type="submit">Set</button>
 </form>
 

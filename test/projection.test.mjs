@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  STEP, defaultEnd, maxEnd, buildEvents, buildTimeline, computeStats
+  STEP, defaultEnd, maxEnd, buildEvents, buildTimeline, timelineFrom, computeStats
 } from "../js/projection.js";
 import { toISO, today, addDays, parseDate, addMonthsClamped } from "../js/utils.js";
 
@@ -15,8 +15,9 @@ function isoPlus(days) {
   return toISO(addDays(today(), days));
 }
 
-function doc({ startingBalance = 100000, recurring = [], onetime = [] } = {}) {
-  return { version: 1, startingBalance, recurring, onetime };
+function doc({ startingBalance = 100000, startingBalanceDate = toISO(today()),
+               recurring = [], onetime = [] } = {}) {
+  return { version: 1, startingBalance, startingBalanceDate, recurring, onetime };
 }
 
 function rec({ label = "x", sign = "debit", amount = 5000,
@@ -141,4 +142,63 @@ test("computeStats finds global max and min", () => {
   assert.equal(min.cents, -20000);   // after the drop
   assert.equal(max.cents, 180000);   // after the raise
   assert.equal(toISO(max.date), isoPlus(6));
+});
+
+test("timeline starts at the balance date, not today", () => {
+  const d = doc({ startingBalance: 100000, startingBalanceDate: isoPlus(-3) });
+  const ev = buildEvents(d, addDays(today(), 30));
+  const tl = buildTimeline(d, ev);
+  assert.equal(toISO(tl[0].date), isoPlus(-3));
+  assert.equal(tl[0].cents, 100000);
+});
+
+test("events after the balance date but before today count toward today", () => {
+  // Balance was 100 on day -3; +40 salary on day -1. Today's balance
+  // is 140 even though no event fires today.
+  const d = doc({
+    startingBalance: 100000,
+    startingBalanceDate: isoPlus(-3),
+    onetime: [one("salary", "credit", 40000, -1)]
+  });
+  const ev = buildEvents(d, addDays(today(), 30));
+  const tl = buildTimeline(d, ev);
+  const balToday = tl[tl.length - 1].cents;
+  assert.equal(balToday, 140000);
+});
+
+test("timelineFrom clips to start at today with the applied balance", () => {
+  // Balance 100 on day -3, salary +40 on day -1, bill -10 tomorrow.
+  // The chart window must start today at 140: past events applied,
+  // no points before today kept.
+  const d = doc({
+    startingBalance: 100000,
+    startingBalanceDate: isoPlus(-3),
+    onetime: [
+      one("salary", "credit", 40000, -1),
+      one("bill", "debit", 10000, 1)
+    ]
+  });
+  const ev = buildEvents(d, addDays(today(), 30));
+  const full = buildTimeline(d, ev);
+  const tl = timelineFrom(full, today());
+  assert.equal(toISO(tl[0].date), toISO(today()));
+  assert.equal(tl[0].cents, 140000);
+  assert.equal(tl.length, 2);
+  assert.equal(tl[1].cents, 130000);
+});
+
+test("events dated before the balance date are ignored", () => {
+  // A rule running for a year already fired many times before the
+  // balance was taken; replaying them would double-count.
+  const d = doc({
+    startingBalance: 100000,
+    startingBalanceDate: isoPlus(-3),
+    recurring: [rec({ frequency: "weekly", startDate: isoPlus(-30) })],
+    onetime: [one("old bill", "debit", 90000, -10)]
+  });
+  const ev = buildEvents(d, addDays(today(), 30));
+  assert.ok(!ev.some(e => e.date <= parseDate(d.startingBalanceDate)),
+    "no event may fall on or before the balance date");
+  // The weekly rule still fires within the last 3 days only.
+  assert.ok(ev.every(e => e.date >= parseDate(d.startingBalanceDate)));
 });
