@@ -67,6 +67,12 @@ function renderEntries() {
 
   const lo = document.getElementById("list-onetime");
   lo.innerHTML = "";
+  const lp = document.getElementById("list-onetime-past");
+  lp.innerHTML = "";
+  const pastBox = document.getElementById("past-onetime");
+  // One-time entries dated before today go into a collapsed section
+  // under the list. Today's entries stay in the main list.
+  let pastCount = 0;
   for (const o of sortOnetime(doc.onetime, sortModeOnetime, today())) {
     const li = document.createElement("li");
     li.dataset.kind = "onetime";
@@ -76,8 +82,20 @@ function renderEntries() {
       "<span><span class='amount " + o.sign + "'>" + (o.sign === "debit" ? "-" : "+") +
       formatCents(o.amount) + "</span> " +
       "<button class='edit chev' data-kind='onetime' data-id='" + o.id + "' title='Edit' aria-expanded='false'>&#9656;</button></span>";
-    lo.appendChild(li);
+    // Past entries hide inside the collapsible section by default;
+    // they still open the same editor, sort the same way, and count
+    // in the projection. Today's entries never count as past.
+    if (o.date < toISO(today())) {
+      lp.appendChild(li);
+      pastCount++;
+    } else {
+      lo.appendChild(li);
+    }
   }
+  // Hide the whole section when nothing is in the past. The open or
+  // closed state of <details> is kept by the browser between renders.
+  pastBox.hidden = pastCount === 0;
+  document.getElementById("past-count").textContent = String(pastCount);
 
   // If a row's editor was open before the re-render, re-expand it
   // under the same item so editing survives sorting and deletion.
@@ -365,9 +383,12 @@ function placeTrayAfterRow(row) {
 }
 
 // Find the <li> row of trayState.id in its list, or null if missing.
+// Past one-time rows live in a second list (#list-onetime-past), so
+// the search must span both lists; data-id values are unique.
 function findRow() {
-  return listEl(trayState.kind)
-    .querySelector("button.edit[data-id='" + trayState.id + "']")
+  return document
+    .querySelector("button.edit[data-kind='" + trayState.kind +
+      "'][data-id='" + trayState.id + "']")
     ?.closest("li") || null;
 }
 
@@ -391,8 +412,10 @@ function openEditTray(kind, id) {
   trayState.kind = kind;
   trayState.id = id;
 
-  const row = listEl(kind)
-    .querySelector("button.edit[data-id='" + id + "']")
+  // Past one-time rows live in a second list (#list-onetime-past),
+  // so the row lookup spans the document; data-id is unique.
+  const row = document
+    .querySelector("button.edit[data-kind='" + kind + "'][data-id='" + id + "']")
     ?.closest("li");
   if (!row) { closeEditTray(); return; }
   row.after(tray);

@@ -162,6 +162,21 @@ svg.chart { width: 100%; height: 260px; background: var(--panel);
 .chart-tip .amt.credit { color: var(--credit); }
 .chart-tip .amt.debit { color: var(--debit); }
 
+/* Past one-time entries: collapsed <details> under the one-time list.
+   The summary acts as the toggle row; hide the default marker and
+   keep the look consistent with the list headers. */
+details.past[hidden] { display: none; }
+details.past summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 8px 4px;
+  user-select: none;
+}
+details.past summary:hover { color: var(--accent); }
+details.past summary::marker,
+details.past summary::-webkit-details-marker { color: var(--muted); }
+
 /* Edit tray: expands in place under the edited list row. It is a
    <li> sibling inside the list, so it gets the row width. The
    [hidden] rule must win over ul.entries li's display:flex or the
