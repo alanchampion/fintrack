@@ -15,6 +15,8 @@ export function maxEnd() {
 
 // Supported recurring frequencies. Week-based rules step in days; the rest
 // step in whole months (with end-of-month clamping).
+// Supported recurring frequencies. Week-based rules step in days; the rest
+// step in whole months (with end-of-month clamping).
 export const STEP = {
   weekly:     { days: 7,  label: "Every week" },
   biweekly:   { days: 14, label: "Every other week" },
@@ -25,13 +27,23 @@ export const STEP = {
   yearly:     { months: 12, label: "Every year" }
 };
 
+// Date that the starting balance was true. A balance can only be
+// known for a day that has happened, so reject future dates. The
+// graph starts today; a future-dated balance has no days to apply
+// entries to, and would silently stretch the chart backwards.
+export function balanceAnchor(doc) {
+  const d = parseDate(doc && doc.startingBalanceDate);
+  if (!d || isNaN(d.getTime())) return today();
+  return d > today() ? today() : d;
+}
+
 // Occurrences of every rule and one-time entry within [start, end],
 // sorted by date. Week-based rules step in fixed days; month-based
 // rules keep the rule's start day (clamped at month ends). The start
 // of the window is the balance date: entries before it belong to the
 // stored balance already, so listing them would double-count.
 export function buildEvents(doc, end) {
-  const start = parseDate(doc.startingBalanceDate) || today();
+  const start = balanceAnchor(doc);
   if (end < start) return [];
   const events = [];
   for (const r of doc.recurring || []) {
@@ -112,7 +124,7 @@ export function nextOccurrence(rule, ref) {
 // dated before the balance date are ignored: the balance already
 // covers them.
 export function buildTimeline(doc, events) {
-  const anchor = parseDate(doc.startingBalanceDate) || today();
+  const anchor = balanceAnchor(doc);
   let bal = doc.startingBalance;
   const timeline = [{ date: anchor, cents: bal }];
   for (const ev of events) {

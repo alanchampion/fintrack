@@ -30,6 +30,10 @@ let sortModeRecur = "upcoming";
 let sortModeOnetime = "upcoming";
 document.getElementById("p-end").value = toISO(projectionEnd);
 document.getElementById("p-end").max = toISO(maxEnd());
+// The balance date must never be in the future. The max limit makes
+// the date picker grey out future days. It is set in JS, not HTML,
+// because a static value would go stale each day.
+document.getElementById("s-date").max = toISO(today());
 // The default range equals the 6-month preset, so mark it active.
 const sixMonthBtn = document.querySelector(".preset[data-months='6']");
 if (sixMonthBtn) sixMonthBtn.classList.add("active");
@@ -151,13 +155,42 @@ document.getElementById("form-start").addEventListener("submit", e => {
     toaster.show("Enter a balance.", "warn");
     return;
   }
-  if (!parseDate(dateStr)) {
+  const picked = parseDate(dateStr);
+  if (!picked) {
     toaster.show("Enter the date the balance was true.", "warn");
+    return;
+  }
+  // The balance states a fact about a day that has happened. Future
+  // dates are not knowable and would push events out of the window.
+  if (picked > today()) {
+    toaster.show("The balance date cannot be in the future.", "warn");
     return;
   }
   doc.startingBalance = amount;
   doc.startingBalanceDate = dateStr;
   render();
+});
+
+// Sync the starting balance with what the projection expects today.
+// Useful after real-world drift: this recenters the model so future
+// entries project from the current expected figure.
+document.getElementById("btn-sync-balance").addEventListener("click", () => {
+  const events = buildEvents(doc, projectionEnd);
+  const fullTimeline = buildTimeline(doc, events);
+  const timeline = timelineFrom(fullTimeline, today());
+  // Keep the old anchor so the Undo button can put it back. After
+  // render() re-saves, these values cannot come back on their own.
+  const prevBalance = doc.startingBalance;
+  const prevDate = doc.startingBalanceDate;
+  doc.startingBalance = timeline[0].cents;
+  doc.startingBalanceDate = toISO(today());
+  render();
+  toaster.showUndo("Starting balance set to today's expected balance.",
+    () => {
+      doc.startingBalance = prevBalance;
+      doc.startingBalanceDate = prevDate;
+      render();
+    });
 });
 
 document.getElementById("form-recur").addEventListener("submit", e => {

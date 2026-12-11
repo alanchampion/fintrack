@@ -77,6 +77,14 @@ test("a document without a balance date gets today's date", () => {
   assert.equal(d.startingBalance, 50000);
 });
 
+test("loadDoc clamps a future balance date to today", () => {
+  const bad = sampleDoc();
+  bad.startingBalanceDate = toISO(addDays(today(), 30));
+  seed(bad);
+  const d = loadDoc();
+  assert.equal(d.startingBalanceDate, toISO(today()));
+});
+
 test("corrupt JSON falls back to a fresh document instead of crashing", () => {
   store.clear();
   store.set(STORAGE_KEY, "{not json");

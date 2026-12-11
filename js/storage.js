@@ -28,6 +28,12 @@ export function loadDoc() {
       if (!parsed.startingBalanceDate) {
         parsed.startingBalanceDate = toISO(today());
       }
+      // A date in the future cannot hold a known balance (clock rolled
+      // back, hand-edited data). Clamp it; the projection does the
+      // same through balanceAnchor.
+      if (parsed.startingBalanceDate > toISO(today())) {
+        parsed.startingBalanceDate = toISO(today());
+      }
       return parsed;
     }
   } catch (e) {

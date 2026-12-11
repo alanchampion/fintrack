@@ -5,7 +5,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  STEP, defaultEnd, maxEnd, buildEvents, buildTimeline, timelineFrom, computeStats
+  STEP, defaultEnd, maxEnd, buildEvents, buildTimeline, timelineFrom,
+  computeStats, balanceAnchor
 } from "../js/projection.js";
 import { toISO, today, addDays, parseDate, addMonthsClamped } from "../js/utils.js";
 
@@ -185,6 +186,42 @@ test("timelineFrom clips to start at today with the applied balance", () => {
   assert.equal(tl[0].cents, 140000);
   assert.equal(tl.length, 2);
   assert.equal(tl[1].cents, 130000);
+});
+
+test("balanceAnchor clamps future or invalid balance dates to today", () => {
+  // A balance cannot be known for a day that has not happened. The
+  // anchor is the gate that keeps the projection sound when a future
+  // date arrives through an import, a clock rollback, or bad data.
+  assert.equal(toISO(balanceAnchor({ startingBalanceDate: isoPlus(1) })),
+    toISO(today()));
+  assert.equal(toISO(balanceAnchor({ startingBalanceDate: isoPlus(400) })),
+    toISO(today()));
+  assert.equal(toISO(balanceAnchor({ startingBalanceDate: "garbage" })),
+    toISO(today()));
+  assert.equal(toISO(balanceAnchor({})), toISO(today()));
+  assert.equal(toISO(balanceAnchor(null)), toISO(today()));
+  // Valid past and present dates pass through untouched.
+  assert.equal(toISO(balanceAnchor({ startingBalanceDate: isoPlus(-3) })),
+    isoPlus(-3));
+  assert.equal(toISO(balanceAnchor({ startingBalanceDate: toISO(today()) })),
+    toISO(today()));
+});
+
+test("a future balance date projects from today, not from the future", () => {
+  // Even if a future date sneaks into the document, the window must
+  // still start at today: entries keep applying from now onward.
+  const d = doc({
+    startingBalance: 100000,
+    startingBalanceDate: isoPlus(2),
+    onetime: [one("bill", "debit", 10000, 5)]
+  });
+  const ev = buildEvents(d, addDays(today(), 30));
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].cents, -10000);
+  const tl = buildTimeline(d, ev);
+  assert.equal(toISO(tl[0].date), toISO(today()));
+  assert.equal(tl[0].cents, 100000);
+  assert.equal(tl[1].cents, 90000);
 });
 
 test("events dated before the balance date are ignored", () => {
