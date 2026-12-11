@@ -143,6 +143,29 @@ function render() {
   renderEntries();
   renderDue(events);
   drawChart(timeline, events);
+  syncSetButton();
+}
+
+// Enable "Set" only when the form holds a change that needs saving:
+// a balance or date that differs from the stored values. Inputs that
+// are not valid yet (empty date, non-number amount) keep the button
+// disabled; the submit handler still gives the reason in a toast.
+function syncSetButton() {
+  const btn = document.getElementById("btn-set-start");
+  if (!btn) return;
+  const amountInput = document.getElementById("s-amount");
+  const dateInput = document.getElementById("s-date");
+  const amount = Math.round(parseFloat(amountInput.value) * 100);
+  const changed =
+    isFinite(amount) && amountInput.value !== "" &&
+    dateInput.value &&
+    (amount !== doc.startingBalance ||
+      dateInput.value !== doc.startingBalanceDate);
+  btn.disabled = !changed;
+}
+
+for (const id of ["s-amount", "s-date"]) {
+  document.getElementById(id).addEventListener("input", syncSetButton);
 }
 
 // ---------- forms ----------
@@ -170,6 +193,8 @@ document.getElementById("form-start").addEventListener("submit", e => {
   doc.startingBalanceDate = dateStr;
   render();
 });
+
+// Sync the starting balance with what the projection expects today.
 
 // Sync the starting balance with what the projection expects today.
 // Useful after real-world drift: this recenters the model so future

@@ -63,6 +63,14 @@ button.danger {
   background: transparent; color: var(--debit);
   border: 1px solid var(--debit);
 }
+/* Disabled buttons: grey them out and drop the pointer so they read
+   as inactive. Covers the primary and secondary variants, and stays
+   legible in dark mode via the muted and border variables. */
+button:disabled {
+  background: var(--panel); color: var(--muted);
+  border: 1px solid var(--border);
+  cursor: not-allowed;
+}
 ul.entries { list-style: none; padding: 0; margin: 0; }
 ul.entries li {
   display: flex; justify-content: space-between; gap: 8px;
