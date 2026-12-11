@@ -224,6 +224,24 @@ test("a future balance date projects from today, not from the future", () => {
   assert.equal(tl[1].cents, 90000);
 });
 
+test("an entry dated today applies at once when the balance date is today", () => {
+  // The balance is true at the start of today. A bill dated today has
+  // not applied yet in the real world, so it must cut the expected
+  // balance immediately instead of waiting for tomorrow.
+  const d = doc({
+    startingBalance: 100000,
+    startingBalanceDate: toISO(today()),
+    onetime: [one("bill", "debit", 10000, 0)]
+  });
+  const ev = buildEvents(d, addDays(today(), 30));
+  assert.equal(ev.length, 1);
+  const tl = buildTimeline(d, ev);
+  assert.equal(tl[0].cents, 100000);   // start of today
+  assert.equal(tl[1].cents, 90000);    // after today's bill
+  const tlToday = timelineFrom(tl, today());
+  assert.equal(tlToday[0].cents, 90000);
+});
+
 test("events dated before the balance date are ignored", () => {
   // A rule running for a year already fired many times before the
   // balance was taken; replaying them would double-count.
@@ -234,8 +252,11 @@ test("events dated before the balance date are ignored", () => {
     onetime: [one("old bill", "debit", 90000, -10)]
   });
   const ev = buildEvents(d, addDays(today(), 30));
-  assert.ok(!ev.some(e => e.date <= parseDate(d.startingBalanceDate)),
-    "no event may fall on or before the balance date");
+  // No event may fall *before* the balance date. Events on the
+  // balance date itself are valid: the balance is true at the start
+  // of its day, so same-day events still apply.
+  assert.ok(!ev.some(e => e.date < parseDate(d.startingBalanceDate)),
+    "no event may fall before the balance date");
   // The weekly rule still fires within the last 3 days only.
   assert.ok(ev.every(e => e.date >= parseDate(d.startingBalanceDate)));
 });

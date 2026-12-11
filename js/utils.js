@@ -3,13 +3,17 @@
 // Small helpers for dates, money formatting, and safe HTML text.
 
 // Parse "YYYY-MM-DD" as a local-midnight date. New Date(iso) would parse as
-// UTC and can shift the day by one in some timezones.
+// UTC and can shift the day by one in some timezones. Input that is missing
+// or not a "Y-M-D" shape gives null, so callers treat it as "no date"
+// without a try/catch.
 export function parseDate(iso) {
+  if (typeof iso !== "string") return null;
   const parts = iso.split("-");
   const y = Number(parts[0]);
   const m = Number(parts[1]);
   const d = Number(parts[2]);
-  return new Date(y, m - 1, d);
+  const date = new Date(y, m - 1, d);
+  return isNaN(date.getTime()) ? null : date;
 }
 
 export function toISO(date) {

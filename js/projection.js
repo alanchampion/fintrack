@@ -118,17 +118,17 @@ export function nextOccurrence(rule, ref) {
 }
 
 // Timeline of balance after each event. The first point is the
-// starting balance at its own recorded date, not at today. Events
-// between the balance date and today still count, so the balance the
-// chart shows for today includes everything applied up to now. Events
-// dated before the balance date are ignored: the balance already
-// covers them.
+// starting balance at its own recorded date, not at today. The
+// balance is true at the start of its day, so events dated on or
+// after it still apply. Only events before the balance date are
+// ignored: the balance already covers them. This makes an entry
+// dated today count at once, even when the balance date is today.
 export function buildTimeline(doc, events) {
   const anchor = balanceAnchor(doc);
   let bal = doc.startingBalance;
   const timeline = [{ date: anchor, cents: bal }];
   for (const ev of events) {
-    if (ev.date <= anchor) continue;
+    if (ev.date < anchor) continue;
     bal += ev.cents;
     timeline.push({ date: ev.date, cents: bal });
   }

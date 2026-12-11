@@ -7,6 +7,7 @@ import { createToaster } from "./toast.js";
 import { sortRecurring, sortOnetime } from "./sorting.js";
 import { parseDate, toISO, today, addDays, addMonthsClamped, formatCents, esc } from "./utils.js";
 import { initTabs } from "./tabs.js";
+import { renderVersion } from "./version.js";
 
 // Toast notices (non-blocking replacements for alert()).
 const toaster = createToaster();
@@ -162,6 +163,8 @@ function render() {
   renderDue(events);
   drawChart(timeline, events);
   syncSetButton();
+  // Small version footer on the Settings pane; display only.
+  renderVersion();
 }
 
 // Enable "Set" only when the form holds a change that needs saving:
@@ -221,11 +224,16 @@ document.getElementById("btn-sync-balance").addEventListener("click", () => {
   const events = buildEvents(doc, projectionEnd);
   const fullTimeline = buildTimeline(doc, events);
   const timeline = timelineFrom(fullTimeline, today());
+  // The balance is true at the start of its day. Events dated today
+  // still apply after a sync, so subtract them now. Otherwise the
+  // same entry would count twice: once here, once in the projection.
+  const dayEvents = events.filter(e => e.date.getTime() === today().getTime());
+  const todayDelta = dayEvents.reduce((sum, e) => sum + e.cents, 0);
   // Keep the old anchor so the Undo button can put it back. After
   // render() re-saves, these values cannot come back on their own.
   const prevBalance = doc.startingBalance;
   const prevDate = doc.startingBalanceDate;
-  doc.startingBalance = timeline[0].cents;
+  doc.startingBalance = timeline[0].cents - todayDelta;
   doc.startingBalanceDate = toISO(today());
   render();
   toaster.showUndo("Starting balance set to today's expected balance.",

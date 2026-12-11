@@ -5,6 +5,15 @@ import assert from "node:assert/strict";
 
 const { sortRecurring, sortOnetime } = await import("../js/sorting.js");
 
+// "YYYY-MM-DD" for today + N days; keeps test data moving with the
+// calendar so "future" and "past" stay true whenever tests run.
+const isoPlus = n => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  const p = x => String(x).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+};
+
 // A fixed resolver pins next-occurrence dates independent of today.
 const NEXT = { r1: "2026-12-01", r2: "2026-11-28", r3: "2026-12-05" };
 const nextResolver = r => NEXT[r.id];
@@ -21,11 +30,14 @@ function rules() {
   ];
 }
 
+// Entry dates are built relative to today, not pinned to calendar
+// dates: a pinned date becomes "past" when the calendar moves on
+// and the expectation flips.
 function onetimes() {
   return [
-    { id: "o1", label: "Big", amount: 139255, date: "2027-01-04" },
-    { id: "o2", label: "Soon", amount: 25000, date: "2026-12-03" },
-    { id: "o3", label: "Old", amount: 5000, date: "2026-10-01" }
+    { id: "o1", label: "Big", amount: 139255, date: isoPlus(25) },
+    { id: "o2", label: "Soon", amount: 25000, date: isoPlus(3) },
+    { id: "o3", label: "Old", amount: 5000, date: isoPlus(-10) }
   ];
 }
 
@@ -91,8 +103,8 @@ test("recurring sort never mutates the input array", () => {
 });
 
 test("onetime default order is soonest future date first, past entries last", () => {
-  // Today in the test window lies between 2026-11-28 and 2026-12-03,
-  // so the past entry (o3) sorts after the future ones (o2, o1).
+  // o3 is 10 days ago, o2 is 3 days ahead, o1 is 25 days ahead:
+  // upcoming first, past last.
   assert.deepEqual(ids(sortOnetime(onetimes(), "upcoming")),
     ["o2", "o1", "o3"]);
 });

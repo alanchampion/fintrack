@@ -16,7 +16,7 @@ globalThis.localStorage = {
 
 const { emptyDoc, loadDoc, saveDoc } = await import("../js/storage.js");
 const STORAGE_KEY = "fintrack.v1"; // module-private in storage.js; mirrored here
-const { toISO, today } = await import("../js/utils.js");
+const { toISO, today, addDays } = await import("../js/utils.js");
 
 function sampleDoc() {
   return {

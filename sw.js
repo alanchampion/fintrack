@@ -4,7 +4,7 @@
 // The app is fully static and runs offline; this makes installs work
 // without network and enables "install to home screen".
 
-const CACHE = "fintrack-v3";
+const CACHE = "fintrack-v5";
 const SHELL = [
   ".",
   "index.html",
@@ -18,6 +18,7 @@ const SHELL = [
   "js/storage.js",
   "js/tabs.js",
   "js/toast.js",
+  "js/version.js",
   "js/utils.js",
   "icons/icon-192.png",
   "icons/icon-512.png",
