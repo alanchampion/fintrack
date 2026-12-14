@@ -1,7 +1,7 @@
 "use strict";
 
 import { loadDoc, saveDoc } from "./storage.js";
-import { defaultEnd, maxEnd, buildEvents, buildTimeline, timelineFrom, computeStats, STEP, nextOccurrence } from "./projection.js";
+import { defaultEnd, maxEnd, buildEvents, buildTimeline, timelineFrom, computeStats, STEP, nextOccurrence, firedCount } from "./projection.js";
 import { drawChart } from "./chart.js";
 import { createToaster } from "./toast.js";
 import { sortRecurring, sortOnetime } from "./sorting.js";
@@ -49,6 +49,10 @@ function uid() {
 function renderEntries() {
   const lr = document.getElementById("list-recur");
   lr.innerHTML = "";
+  const lf = document.getElementById("list-recur-finished");
+  lf.innerHTML = "";
+  const finBox = document.getElementById("past-recurring");
+  let finCount = 0;
   for (const r of sortRecurring(doc.recurring, sortModeRecur,
     rule => nextOccurrence(rule, today()))) {
     const li = document.createElement("li");
@@ -57,14 +61,36 @@ function renderEntries() {
     // Next charge date replaces the old "from <start date>" display.
     const next = nextOccurrence(r, today());
     const nextTxt = next ? toISO(next) : "no upcoming date";
+    // End info: count-limited rules show how many charges are left;
+    // until-limited rules show the last date; ended rules say so.
+    let endTxt = "";
+    if (r.ends === "count") {
+      const fired = firedCount(r, today());
+      const left = Math.max(0, r.count - fired);
+      endTxt = left === 0 ? ", ended" : ", " + left + " left";
+    } else if (r.ends === "until" && r.endDate) {
+      endTxt = next ? ", until " + r.endDate : ", ended " + r.endDate;
+    }
     li.innerHTML =
       "<span>" + esc(r.label) + " <span class='meta'>(" + (STEP[r.frequency] ? STEP[r.frequency].label : r.frequency) +
-      ", next " + nextTxt + ")</span></span>" +
+      ", next " + nextTxt + endTxt + ")</span></span>" +
       "<span><span class='amount " + r.sign + "'>" + (r.sign === "debit" ? "-" : "+") +
       formatCents(r.amount) + "</span> " +
       "<button class='edit chev' data-kind='recurring' data-id='" + r.id + "' title='Edit' aria-expanded='false'>&#9656;</button></span>";
-    lr.appendChild(li);
+    // Finished rules (no next occurrence) move into the collapsed
+    // section, like past one-time entries. They still open the same
+    // editor, sort the same way, and count in the projection.
+    if (!next) {
+      lf.appendChild(li);
+      finCount++;
+    } else {
+      lr.appendChild(li);
+    }
   }
+  // Hide the whole section when nothing has finished. The open or
+  // closed state of <details> is kept by the browser between renders.
+  finBox.hidden = finCount === 0;
+  document.getElementById("past-recur-count").textContent = String(finCount);
 
   const lo = document.getElementById("list-onetime");
   lo.innerHTML = "";
@@ -246,17 +272,57 @@ document.getElementById("btn-sync-balance").addEventListener("click", () => {
 
 document.getElementById("form-recur").addEventListener("submit", e => {
   e.preventDefault();
+  const ends = document.getElementById("r-ends").value;
+  // Validation per end mode: a count needs a positive whole number; an
+  // until date is inclusive, so it only needs to be a valid date.
+  let count = null;
+  let until = null;
+  if (ends === "count") {
+    count = parseInt(document.getElementById("r-count").value, 10);
+    if (!Number.isInteger(count) || count < 1) {
+      toaster.show("Enter the number of transactions (1 or more).", "warn");
+      return;
+    }
+  } else if (ends === "until") {
+    until = document.getElementById("r-until").value;
+    const picked = parseDate(until);
+    if (!picked) {
+      toaster.show("Enter the date of the last transaction.", "warn");
+      return;
+    }
+    const start = parseDate(document.getElementById("r-start").value);
+    if (picked < start) {
+      toaster.show("The last transaction date cannot be before the start date.", "warn");
+      return;
+    }
+  }
   doc.recurring.push({
     id: uid(),
     label: document.getElementById("r-label").value.trim(),
     sign: document.getElementById("r-sign").value,
     amount: Math.round(parseFloat(document.getElementById("r-amount").value) * 100),
     frequency: document.getElementById("r-freq").value,
-    startDate: document.getElementById("r-start").value
+    startDate: document.getElementById("r-start").value,
+    ends: ends,
+    count: ends === "count" ? count : undefined,
+    endDate: ends === "until" ? until : undefined
   });
   e.target.reset();
+  hideDurationExtras();
   activateTab("overview");
   render();
+});
+
+// Show only the extra field that matches the chosen end mode in the
+// add form; hide both when the mode is "never".
+function hideDurationExtras() {
+  document.getElementById("field-r-count").hidden = true;
+  document.getElementById("field-r-until").hidden = true;
+}
+document.getElementById("r-ends").addEventListener("change", () => {
+  const ends = document.getElementById("r-ends").value;
+  document.getElementById("field-r-count").hidden = ends !== "count";
+  document.getElementById("field-r-until").hidden = ends !== "until";
 });
 
 document.getElementById("form-onetime").addEventListener("submit", e => {
@@ -323,6 +389,16 @@ function buildTrayElement() {
     "<option value='yearly'>Every year</option>" +
     "</select></div>" +
     "<div class='field'><label id='e-date-label'>Start date</label><input id='e-date' type='date' required></div>" +
+    "<div class='field' id='e-ends-field'><label>Ends</label>" +
+    "<select id='e-ends'>" +
+    "<option value='never'>Never</option>" +
+    "<option value='count'>After a number of transactions</option>" +
+    "<option value='until'>On a date</option>" +
+    "</select></div>" +
+    "<div class='field' id='e-count-field' hidden><label>Number of transactions</label>" +
+    "<input id='e-count' type='number' min='1' step='1'></div>" +
+    "<div class='field' id='e-until-field' hidden><label>Last transaction date</label>" +
+    "<input id='e-until' type='date'></div>" +
     "<div class='field'><label>&nbsp;</label><button type='submit'>Save</button></div>" +
     "<div class='field'><label>&nbsp;</label>" +
     "<button type='button' class='danger' id='btn-delete-entry'>Delete</button></div>" +
@@ -344,6 +420,35 @@ function buildTrayElement() {
     if (trayState.kind === "recurring") {
       item.frequency = li.querySelector("#e-freq").value;
       item.startDate = li.querySelector("#e-date").value;
+      const ends = li.querySelector("#e-ends").value;
+      if (ends === "count") {
+        const n = parseInt(li.querySelector("#e-count").value, 10);
+        if (!Number.isInteger(n) || n < 1) {
+          toaster.show("Enter the number of transactions (1 or more).", "warn");
+          return;
+        }
+        item.ends = "count";
+        item.count = n;
+        delete item.endDate;
+      } else if (ends === "until") {
+        const until = li.querySelector("#e-until").value;
+        const picked = parseDate(until);
+        if (!picked) {
+          toaster.show("Enter the date of the last transaction.", "warn");
+          return;
+        }
+        if (picked < parseDate(item.startDate)) {
+          toaster.show("The last transaction date cannot be before the start date.", "warn");
+          return;
+        }
+        item.ends = "until";
+        item.endDate = until;
+        delete item.count;
+      } else {
+        item.ends = "never";
+        delete item.count;
+        delete item.endDate;
+      }
     } else {
       item.date = li.querySelector("#e-date").value;
     }
@@ -373,6 +478,13 @@ function buildTrayElement() {
   });
 
   li.querySelector("#btn-close-tray").addEventListener("click", closeEditTray);
+  // Show only the extra field that matches the chosen end mode while
+  // editing a recurring rule.
+  li.querySelector("#e-ends").addEventListener("change", () => {
+    const ends = li.querySelector("#e-ends").value;
+    li.querySelector("#e-count-field").hidden = ends !== "count";
+    li.querySelector("#e-until-field").hidden = ends !== "until";
+  });
   return li;
 }
 
@@ -436,8 +548,20 @@ function openEditTray(kind, id) {
 
   const isRecurring = kind === "recurring";
   q("#e-freq").closest(".field").hidden = !isRecurring;
+  q("#e-ends-field").hidden = !isRecurring;
   q("#e-date-label").textContent = isRecurring ? "Start date" : "Date";
-  if (isRecurring) q("#e-freq").value = item.frequency;
+  if (isRecurring) {
+    q("#e-freq").value = item.frequency;
+    const ends = item.ends || "never"; // old rules had no end field
+    q("#e-ends").value = ends;
+    q("#e-count-field").hidden = ends !== "count";
+    q("#e-until-field").hidden = ends !== "until";
+    q("#e-count").value = item.ends === "count" ? String(item.count) : "";
+    q("#e-until").value = item.ends === "until" ? (item.endDate || "") : "";
+  } else {
+    q("#e-count-field").hidden = true;
+    q("#e-until-field").hidden = true;
+  }
   q("#e-date").value = isRecurring ? item.startDate : item.date;
 
   q("#e-label").focus();

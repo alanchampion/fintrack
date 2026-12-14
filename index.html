@@ -74,6 +74,16 @@
       <option value="yearly">Every year</option>
     </select></div>
   <div class="field"><label>Start date</label><input id="r-start" type="date" required></div>
+  <div class="field"><label>Ends</label>
+    <select id="r-ends">
+      <option value="never">Never</option>
+      <option value="count">After a number of transactions</option>
+      <option value="until">On a date</option>
+    </select></div>
+  <div class="field" id="field-r-count" hidden><label>Number of transactions</label>
+    <input id="r-count" type="number" min="1" step="1" placeholder="12"></div>
+  <div class="field" id="field-r-until" hidden><label>Last transaction date</label>
+    <input id="r-until" type="date"></div>
   <button type="submit">Add</button>
 </form>
 <div class="sortbar" data-list="recurring">
@@ -83,6 +93,10 @@
 <button class="sortopt" data-sort="startdate">Start date</button>
 </div>
 <ul class="entries" id="list-recur"></ul>
+<details id="past-recurring" class="past" hidden>
+<summary>Finished recurring entries (<span id="past-recur-count">0</span>)</summary>
+<ul class="entries" id="list-recur-finished"></ul>
+</details>
 
 <h2>Add one-time credit / debit</h2>
 <form id="form-onetime">

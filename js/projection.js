@@ -37,6 +37,56 @@ export function balanceAnchor(doc) {
   return d > today() ? today() : d;
 }
 
+// ---------- rule duration ----------
+//
+// A rule may end three ways, chosen by the "ends" field:
+//   "never"  - no limit (default; also used when the field is missing,
+//              so old saved rules keep working).
+//   "count"  - stop after "count" occurrences in total. The start
+//              date counts as occurrence 1.
+//   "until"  - stop after the given "endDate". The end date is
+//              inclusive: an occurrence falling on it still fires.
+
+// Total occurrence cap for count-limited rules, or Infinity.
+export function maxOccurrences(rule) {
+  const n = Number(rule.count);
+  return rule.ends === "count" && Number.isInteger(n) && n >= 1 ? n : Infinity;
+}
+
+// Last allowed date (inclusive) for until-limited rules, or null.
+export function ruleEndDate(rule) {
+  if (rule.ends !== "until") return null;
+  const d = parseDate(rule.endDate);
+  return d && !isNaN(d.getTime()) ? d : null;
+}
+
+// Number of occurrences that have fired on or before the given date,
+// counting the start date, and capped by a count limit. Used by the
+// entry list to show how many charges a count-limited rule has left.
+export function firedCount(rule, date) {
+  const step = STEP[rule.frequency] || STEP.monthly;
+  const ruleStart = parseDate(rule.startDate);
+  if (!ruleStart || isNaN(ruleStart.getTime())) return 0;
+  const limit = maxOccurrences(rule);
+  let fired = 0;
+  if (step.months) {
+    for (let k = 0; k <= 800; k++) {
+      if (fired >= limit) break;
+      const d = addMonthsClamped(ruleStart, k * step.months);
+      if (d > date) break;
+      fired++;
+    }
+  } else {
+    let cursor = ruleStart;
+    let guard = 0;
+    while (cursor <= date && fired < limit && guard++ < 5000) {
+      fired++;
+      cursor = addDays(cursor, step.days);
+    }
+  }
+  return fired;
+}
+
 // Occurrences of every rule and one-time entry within [start, end],
 // sorted by date. Week-based rules step in fixed days; month-based
 // rules keep the rule's start day (clamped at month ends). The start
@@ -51,6 +101,19 @@ export function buildEvents(doc, end) {
     const ruleStart = parseDate(r.startDate);
     if (!ruleStart || isNaN(ruleStart.getTime())) continue;
     const cents = r.amount * (r.sign === "debit" ? -1 : 1);
+    const limit = maxOccurrences(r);
+    const endDate = ruleEndDate(r);
+    // Count-limited rules: occurrences that fired before the window
+    // start already used up part of the quota. Month-based candidates
+    // are indexed directly (k = occurrence number, 0-based), so the
+    // first candidate index gives the count for free. Day-based rules
+    // simply advance the cursor from the rule start and count.
+    const priorCount = step.months
+      ? Math.max(0, Math.ceil(
+          ((start.getFullYear() - ruleStart.getFullYear()) * 12 +
+            (start.getMonth() - ruleStart.getMonth())) / step.months))
+      : 0;
+    let fired = priorCount;
     if (step.months) {
       // Jump straight to the first candidate on or after the window
       // start instead of stepping month by month from the rule's own
@@ -60,17 +123,21 @@ export function buildEvents(doc, end) {
       const monthDiff =
         (start.getFullYear() - ruleStart.getFullYear()) * 12 +
         (start.getMonth() - ruleStart.getMonth());
-      let k = Math.max(0, Math.ceil(monthDiff / step.months));
-      for (; k <= 800; k++) {
+      for (let k = Math.max(0, Math.ceil(monthDiff / step.months)); k <= 800; k++) {
+        if (k >= limit) break;
         const d = addMonthsClamped(ruleStart, k * step.months);
-        if (d > end) break;
+        if (d > end || (endDate && d > endDate)) break;
         if (d >= start) events.push({ date: d, cents, label: r.label });
       }
     } else {
       let cursor = ruleStart;
       let guard = 0;
-      while (cursor <= end && guard++ < 5000) {
-        if (cursor >= start) events.push({ date: cursor, cents, label: r.label });
+      while (cursor <= end && fired < limit && guard++ < 5000) {
+        if (!(endDate && cursor > endDate)) {
+          if (cursor >= start) events.push({ date: cursor, cents, label: r.label });
+        }
+        fired++;
+        if (endDate && cursor > endDate) break; // nothing later can fire
         cursor = addDays(cursor, step.days);
       }
     }
@@ -94,24 +161,34 @@ export function buildEvents(doc, end) {
 // Next occurrence of a rule on or after "ref" (usually today). Returns
 // null if the rule has no occurrence within a 5-year lookahead. Pure
 // function: testable without a DOM. Used for the "upcoming" sort order.
+// Respects a rule's duration: count-limited rules whose quota ran out
+// and until-limited rules whose end date passed return null.
 export function nextOccurrence(rule, ref) {
   const step = STEP[rule.frequency] || STEP.monthly;
   const ruleStart = parseDate(rule.startDate);
   const lookEnd = addMonthsClamped(ref, 60);
+  const limit = maxOccurrences(rule);
+  const endDate = ruleEndDate(rule);
 
   if (step.months) {
     for (let k = 0; k <= 800; k++) {
+      if (k >= limit) return null;
       const d = addMonthsClamped(ruleStart, k * step.months);
       if (d > lookEnd) return null;
+      if (endDate && d > endDate) return null;
       if (d >= ref) return d;
     }
     return null;
   }
   // Week-based rules: step in fixed 7/14-day increments.
   let cursor = ruleStart;
+  let fired = 0;
   let guard = 0;
-  while (cursor <= lookEnd && guard++ < 4000) {
+  while (cursor <= lookEnd && guard++ < 5000) {
+    if (fired >= limit) return null;
+    if (endDate && cursor > endDate) return null;
     if (cursor >= ref) return cursor;
+    fired++;
     cursor = addDays(cursor, step.days);
   }
   return null;
