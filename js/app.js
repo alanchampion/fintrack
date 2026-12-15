@@ -402,6 +402,8 @@ function buildTrayElement() {
     "<div class='field'><label>&nbsp;</label><button type='submit'>Save</button></div>" +
     "<div class='field'><label>&nbsp;</label>" +
     "<button type='button' class='danger' id='btn-delete-entry'>Delete</button></div>" +
+    "<div class='field' id='e-cancel-field'><label>&nbsp;</label>" +
+    "<button type='button' class='secondary' id='btn-cancel-entry'>Cancel</button></div>" +
     "</form>";
 
   li.querySelector("#form-edit").addEventListener("submit", e => {
@@ -472,6 +474,35 @@ function buildTrayElement() {
     toaster.showUndo("Entry deleted.",
       () => {
         doc[kind].push(removed);
+        render();
+      },
+      8000);
+  });
+
+// Cancel: stop the recurring rule as of today. The rule stays in the
+// document with an inclusive end date of today, so past occurrences
+// stay counted in the projection; only future ones stop. Undo puts
+// the previous end settings back exactly.
+  li.querySelector("#btn-cancel-entry").addEventListener("click", () => {
+    if (!trayState.open || trayState.kind !== "recurring") return;
+    const item = findItem("recurring", trayState.id);
+    if (!item) return;
+    // Copy of the previous end settings so Undo can restore them.
+    const prev = {};
+    for (const k of ["ends", "count", "endDate"]) {
+      if (item[k] !== undefined) prev[k] = item[k];
+    }
+    item.ends = "until";
+    item.endDate = toISO(today());
+    delete item.count;
+    closeEditTray();
+    render();
+    toaster.showUndo("Recurring entry stopped. Charges up to today stay applied.",
+      () => {
+        delete item.ends;
+        delete item.count;
+        delete item.endDate;
+        Object.assign(item, prev);
         render();
       },
       8000);
@@ -549,6 +580,9 @@ function openEditTray(kind, id) {
   const isRecurring = kind === "recurring";
   q("#e-freq").closest(".field").hidden = !isRecurring;
   q("#e-ends-field").hidden = !isRecurring;
+  // Cancel only makes sense for recurring rules; one-time entries
+  // already have a single fixed date.
+  q("#e-cancel-field").hidden = !isRecurring;
   q("#e-date-label").textContent = isRecurring ? "Start date" : "Date";
   if (isRecurring) {
     q("#e-freq").value = item.frequency;
